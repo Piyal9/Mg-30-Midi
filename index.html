@@ -3,7 +3,7 @@
 <title>MG-30 Foot Controller</title><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css"></head><body>
 <div id="top"><button id="con">Connect</button><button id="mode"></button><button id="tap">Tap</button><button id="set">Edit buttons</button><button id="full">Full screen</button></div>
-<div id="mid"><button id="down">Bank −</button><div id="lcd"><div id="big"></div><div id="info">Press Connect</div><label id="vol">Volume<input type="range" id="v" min="0" max="100" value="70"></label></div><button id="up">Bank +</button></div>
+<div id="mid"><button id="down">Bank −</button><div id="lcd"><div id="big"></div><div id="info">Press Connect</div></div><button id="up">Bank +</button></div>
 <div id="keys"></div>
 <dialog id="dlg"><p>MIDI channel <input type="number" id="ch" min="1" max="16"></p><table id="tb"></table><p><button id="save">Save</button> <button id="reset">Restore defaults</button></p></dialog>
 <script>
@@ -27,27 +27,48 @@ function pick(){const list=[...access.outputs.values()].filter(o=>o.state!='disc
 $('con').onclick=async()=>{if(!navigator.requestMIDIAccess)return say('Use Chrome on Android');
  try{access=await navigator.requestMIDIAccess();access.onstatechange=pick;pick()}catch(e){say('MIDI permission blocked')}};
 function draw(){const m=MODES[mode];$('mode').textContent='Mode: '+m;
- $('big').textContent=m=='Patch'?(patch<0?'--':pname(patch)):m;
+ if(!tune)$('big').textContent=m=='Patch'?String(bank+1).padStart(2,'0')+(patch>=0&&patch>>2==bank?'ABCD'[patch%4]:'-'):m;
  $('down').disabled=$('up').disabled=m!='Patch';
  $('keys').innerHTML='';
  [...L].forEach((l,i)=>{const b=document.createElement('button'),tuner=i==4,p=bank*4+i;b.className='k';b.style.setProperty('--c',C[i]);
   if(!tuner&&m=='Patch'&&p>127){b.disabled=true}
-  const on=tuner?state.tuner:m=='Patch'?p==patch:state[m+i];if(on)b.classList.add('on');
+  const on=tuner?!!tune:m=='Patch'?p==patch:state[m+i];if(on)b.classList.add('on');
   b.textContent=l;const s=document.createElement('small');s.textContent=tuner?'Tuner':m=='Patch'?(p<128?pname(p):'--'):cfg[m][i].n;b.append(s);
   b.onpointerdown=()=>{if(b.disabled)return;let ok;
-   if(tuner){const x=cfg.Tuner;ok=cc(x.cc,state.tuner?x.off:x.on);if(ok)state.tuner=!state.tuner}
-   else if(m=='Patch'){ok=send([191+cfg.ch,p]);if(ok){patch=p;state={tuner:state.tuner}}}
+   if(tuner){toggleTuner();return}
+   if(m=='Patch'){ok=send([191+cfg.ch,p]);if(ok){patch=p;state={}}}
    else{const x=cfg[m][i];ok=cc(x.cc,state[m+i]?x.off:x.on);if(ok)state[m+i]=!state[m+i]}
    if(ok){navigator.vibrate&&navigator.vibrate(30);draw()}};
   $('keys').append(b)})}
+let tune=null,busy=false;
+function pitch(d,rate){const W=d.length>>1,max=Math.min(W,Math.floor(rate/60));let rms=0;
+ for(let i=0;i<W;i++)rms+=d[i]*d[i];if(Math.sqrt(rms/W)<.005)return 0;
+ const y=[1];let sum=0;
+ for(let t=1;t<max;t++){let s=0;for(let i=0;i<W;i++){const x=d[i]-d[i+t];s+=x*x}sum+=s;y[t]=s*t/(sum||1)}
+ for(let t=Math.floor(rate/1200);t<max-1;t++)if(y[t]<.15){while(t+1<max-1&&y[t+1]<y[t])t++;
+  const a=y[t-1],b=y[t],c=y[t+1];return rate/(t+(a-c)/(2*(a-2*b+c)||1))}
+ return 0}
+function muteCC(on){const x=cfg.Tuner;if(x.cc!=='')cc(x.cc,on?x.on:x.off)}
+async function toggleTuner(){if(busy)return;
+ if(tune){clearInterval(tune.timer);tune.stream.getTracks().forEach(t=>t.stop());tune.ctx.close();tune=null;muteCC(false);say('Tuner off');draw();return}
+ busy=true;
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const ctx=new AudioContext(),an=ctx.createAnalyser();an.fftSize=4096;ctx.createMediaStreamSource(stream).connect(an);await ctx.resume();
+  const d=new Float32Array(an.fftSize),src=stream.getAudioTracks()[0].label||'microphone';
+  tune={stream,ctx,timer:setInterval(()=>{an.getFloatTimeDomainData(d);const f=pitch(d,ctx.sampleRate);if(!f)return;
+   const n=Math.round(69+12*Math.log2(f/440)),c=Math.round(1200*Math.log2(f/440)-(n-69)*100);
+   $('big').textContent=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12];
+   say(Math.abs(c)<=5?'In tune':(c<0?'Flat '+-c+' cents, tune up':'Sharp '+c+' cents, tune down'))},120)};
+  muteCC(true);draw();$('big').textContent='--';say('Play one string. Input: '+src)}
+ catch(e){say('Allow microphone access to use the tuner')}
+ busy=false}
 $('mode').onclick=()=>{mode=(mode+1)%3;draw()};
 $('up').onclick=()=>{bank=Math.min(31,bank+1);draw()};
 $('down').onclick=()=>{bank=Math.max(0,bank-1);draw()};
 $('tap').onclick=()=>cc(cfg.Tap.cc,cfg.Tap.on);
-$('v').oninput=e=>cc(cfg.Vol.cc,e.target.value);
 $('full').onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(e){say('Rotate your phone sideways')}
  try{await navigator.wakeLock.request('screen')}catch(e){}};
-const rows=()=>[...cfg.Effects.slice(0,4),...cfg.Custom.slice(0,4),cfg.Tuner,cfg.Tap,cfg.Vol];
+const rows=()=>[...cfg.Effects.slice(0,4),...cfg.Custom.slice(0,4),cfg.Tuner,cfg.Tap];
 function form(){$('ch').value=cfg.ch;$('tb').innerHTML='<tr><td>Name<td>CC<td>On<td>Off</tr>';
  rows().forEach(r=>{const tr=$('tb').insertRow();['n','cc','on','off'].forEach(k=>{const td=tr.insertCell();if(!(k in r))return;
   const i=document.createElement('input');if(k!='n'){i.type='number';i.min=0;i.max=127}i.value=r[k];
