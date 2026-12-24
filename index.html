@@ -14,7 +14,6 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-
     <!-- Top buttons -->
     <div id="top">
       <button id="con">Connect</button><button id="mode"></button
@@ -37,9 +36,9 @@
 
     <!-- Theme window -->
     <dialog id="td">
-      <h3>Background</h3>
+      <h3>Key colours</h3>
       <p>
-        <label>Colour <input type="color" id="col" /></label>
+        <span id="cols"></span>
       </p>
       <p>
         <button id="img">Upload image</button> <button id="noimg">Remove image</button>
@@ -54,11 +53,10 @@
       <table id="tb"></table>
       <h3>Samples</h3>
       <table id="sm"></table>
-      <input type="file" id="file" accept="audio/mpeg,.mp3" hidden />
+      <input type="file" id="file" accept=".mp3,.wav,audio/mpeg,audio/wav" hidden />
       <p><button id="save">Save</button> <button id="reset">Restore defaults</button></p>
     </dialog>
     <script>
-
       // Shortcuts and key colours ($ finds an element by its id)
       const $ = (i) => document.getElementById(i),
         L = "ABCDE",
@@ -157,6 +155,11 @@
           const b = document.createElement("button");
           b.className = "k";
           b.style.setProperty("--c", color);
+          const [r, g, bl] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+          b.style.setProperty(
+            "--t",
+            r * 0.3 + g * 0.6 + bl * 0.1 > 150 ? "#202124" : "#fff",
+          );
           if (on) b.classList.add("on");
           b.textContent = label;
           const s = document.createElement("small");
@@ -169,10 +172,10 @@
         const buzz = () => navigator.vibrate && navigator.vibrate(30);
         if (sampling) {
           for (let n = 1; n <= 6; n++) {
-            const f = files[n];
+            const f = sample(n);
             key(
               n,
-              f ? f.name.replace(/\.mp3$/i, "") : "Add MP3",
+              f ? f.name.replace(/\.(mp3|wav)$/i, "") : "Add audio",
               C[(n - 1) % 5],
               playing == n,
               () => {
@@ -229,37 +232,52 @@
 
       // Theme: background colour or image
       let bgUrl;
-      function paint() {
-        let c;
+      const DEF_C = [...C];
+      try {
+        JSON.parse(localStorage.mg30keys).forEach((c, i) => (C[i] = c));
+      } catch (e) {}
+
+      function saveColors() {
         try {
-          c = localStorage.mg30bg;
+          localStorage.mg30keys = JSON.stringify(C);
         } catch (e) {}
-        c = c || "#f8f9fa";
-        $("col").value = c;
+        draw();
+      }
+
+      // One colour picker for each key
+      const pickers = [...L].map((l, i) => {
+        const label = document.createElement("label"),
+          input = document.createElement("input");
+        input.type = "color";
+        input.oninput = () => {
+          C[i] = input.value;
+          saveColors();
+        };
+        label.append(l + " ", input, " ");
+        $("cols").append(label);
+        return input;
+      });
+
+      function paint() {
+        pickers.forEach((p, i) => (p.value = C[i]));
         URL.revokeObjectURL(bgUrl);
         const f = files.bg;
         bgUrl = f && URL.createObjectURL(f.blob);
         document.body.style.background = f
-          ? `url("${bgUrl}") center/cover no-repeat ${c}`
-          : c;
+          ? `url("${bgUrl}") center/cover no-repeat`
+          : "";
         $("noimg").disabled = !f;
       }
+
       function dropImage() {
         delete files.bg;
         store("bg");
         paint();
       }
-      function setColor(c) {
-        try {
-          localStorage.mg30bg = c;
-        } catch (e) {}
-        dropImage();
-      }
       $("theme").onclick = () => {
         paint();
         $("td").showModal();
       };
-      $("col").oninput = () => setColor($("col").value);
       $("img").onclick = () => {
         $("pic").value = "";
         $("pic").click();
@@ -272,7 +290,11 @@
         paint();
       };
       $("noimg").onclick = dropImage;
-      $("tdef").onclick = () => setColor("#f8f9fa");
+      $("tdef").onclick = () => {
+        C.splice(0, 5, ...DEF_C);
+        saveColors();
+        dropImage();
+      };
       $("tclose").onclick = () => $("td").close();
 
       // Sample player and saved files
@@ -281,6 +303,29 @@
         slot = 0,
         url,
         db;
+      // Your samples: put sample1 ... sample6 (.mp3 or .wav) next to index.html.
+      // Change the names here. They show on the buttons.
+      const MY_NAMES = [
+        "Sample 1",
+        "Sample 2",
+        "Sample 3",
+        "Sample 4",
+        "Sample 5",
+        "Sample 6",
+      ];
+      const mine = {};
+      const sample = (n) => files[n] || mine[n];
+      MY_NAMES.forEach(async (name, i) => {
+        try {
+          // use the MP3 if there is one, otherwise the WAV
+          let r = await fetch(`sample${i + 1}.mp3`).catch(() => null);
+          if (!r || !r.ok) r = await fetch(`sample${i + 1}.wav`);
+          if (!r.ok) return;
+          mine[i + 1] = { name, blob: await r.blob() };
+          draw();
+          if ($("dlg").open) form();
+        } catch (e) {}
+      });
       const files = {},
         player = new Audio();
       function stop() {
@@ -296,16 +341,16 @@
         }
         stop();
         URL.revokeObjectURL(url);
-        url = URL.createObjectURL(files[n].blob);
+        url = URL.createObjectURL(sample(n).blob);
         player.src = url;
         playing = n;
-        say("Playing " + files[n].name);
+        say("Playing " + sample(n).name);
         draw();
         player.play().catch((e) => {
           if (e.name != "AbortError") {
             playing = 0;
             draw();
-            say("Cannot play this file. Try another MP3.");
+            say("Cannot play this file. Try another file.");
           }
         });
       }
@@ -410,7 +455,7 @@
         $("sm").innerHTML = "";
         for (let n = 1; n <= 6; n++) {
           const tr = $("sm").insertRow(),
-            f = files[n];
+            f = sample(n);
           tr.insertCell().textContent = n;
           tr.insertCell().textContent = f ? f.name : "Empty";
           const btn = (t, fn) => {
@@ -419,8 +464,8 @@
             b.onclick = fn;
             tr.insertCell().append(b);
           };
-          btn(f ? "Replace" : "Add MP3", () => choose(n));
-          if (f)
+          btn(sample(n) ? "Replace" : "Add audio", () => choose(n));
+          if (files[n])
             btn("Remove", () => {
               if (playing == n) stop();
               delete files[n];

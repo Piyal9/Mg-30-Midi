@@ -202,3 +202,24 @@ input[type="number"] {
 .k:active small {
   color: #fff;
 }
+
+/* Key colours */
+.k {
+  background: color-mix(in srgb, var(--c) 28%, #fff);
+  border-color: var(--c);
+}
+.k:active,
+.k.on,
+.k.on:active,
+.k.on small,
+.k:active small {
+  color: var(--t);
+}
+.k small {
+  color: #202124;
+}
+#cols input {
+  width: 48px;
+  height: 36px;
+  vertical-align: middle;
+}
