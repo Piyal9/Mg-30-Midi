@@ -3,7 +3,7 @@
   "short_name": "MG-30",
   "start_url": "index.html",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#f8f9fa",
   "theme_color": "#f8f9fa",
   "icons": [

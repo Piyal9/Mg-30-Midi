@@ -1,5 +1,6 @@
 const F = [
   "index.html",
+  "app.js",
   "style.css",
   "manifest.json",
   "icon-192.png",
@@ -9,7 +10,7 @@ const F = [
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
-      .open("mg30-v15")
+      .open("mg30-v20")
       .then(async (c) => {
         await c.addAll(F);
         // Your samples, saved for offline use. A missing one is skipped.
@@ -30,7 +31,7 @@ self.addEventListener("activate", (e) =>
       .then((k) =>
         Promise.all(
           k
-            .filter((n) => n.startsWith("mg30-") && n != "mg30-v15")
+            .filter((n) => n.startsWith("mg30-") && n != "mg30-v20")
             .map((n) => caches.delete(n)),
         ),
       ),
