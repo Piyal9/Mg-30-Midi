@@ -9,12 +9,12 @@ const F = [
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
-      .open("mg30-v11")
+      .open("mg30-v15")
       .then(async (c) => {
         await c.addAll(F);
         // Your samples, saved for offline use. A missing one is skipped.
         await Promise.allSettled(
-          [1, 2, 3, 4, 5, 6].flatMap((i) => [
+          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((i) => [
             c.add(`sample${i}.mp3`),
             c.add(`sample${i}.wav`),
           ]),
@@ -30,7 +30,7 @@ self.addEventListener("activate", (e) =>
       .then((k) =>
         Promise.all(
           k
-            .filter((n) => n.startsWith("mg30-") && n != "mg30-v11")
+            .filter((n) => n.startsWith("mg30-") && n != "mg30-v15")
             .map((n) => caches.delete(n)),
         ),
       ),

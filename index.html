@@ -142,7 +142,9 @@
         $("big").textContent = sampling
           ? playing
             ? "♪ " + playing
-            : "1–6"
+            : page
+              ? "7–10"
+              : "1–6"
           : m == "Patch"
             ? String(bank + 1).padStart(2, "0") +
               (patch >= 0 && patch >> 2 == bank ? "ABCD"[patch % 4] : "-")
@@ -171,7 +173,10 @@
         };
         const buzz = () => navigator.vibrate && navigator.vibrate(30);
         if (sampling) {
-          for (let n = 1; n <= 6; n++) {
+          // page 0 shows samples 1-6, page 1 shows 7-10
+          $("down").disabled = page == 0;
+          $("up").disabled = page == 1;
+          for (let n = page * 6 + 1; n <= Math.min(10, page * 6 + 6); n++) {
             const f = sample(n);
             key(
               n,
@@ -196,6 +201,7 @@
             key(l, "Samples", C[i], !!playing, () => {
               buzz();
               sampling = true;
+              page = 0;
               draw();
             });
             return;
@@ -298,21 +304,15 @@
       $("tclose").onclick = () => $("td").close();
 
       // Sample player and saved files
-      let sampling = false,
+      let page = 0,
+        sampling = false,
         playing = 0,
         slot = 0,
         url,
         db;
-      // Your samples: put sample1 ... sample6 (.mp3 or .wav) next to index.html.
+      // Your samples: put sample1 ... sample10 (.mp3 or .wav) next to index.html.
       // Change the names here. They show on the buttons.
-      const MY_NAMES = [
-        "Sample 1",
-        "Sample 2",
-        "Sample 3",
-        "Sample 4",
-        "Sample 5",
-        "Sample 6",
-      ];
+      const MY_NAMES = Array.from({ length: 10 }, (_, i) => `Sample ${i + 1}`);
       const mine = {};
       const sample = (n) => files[n] || mine[n];
       MY_NAMES.forEach(async (name, i) => {
@@ -407,10 +407,18 @@
         draw();
       };
       $("up").onclick = () => {
+        if (sampling) {
+          page = 1;
+          return draw();
+        }
         bank = Math.min(31, bank + 1);
         draw();
       };
       $("down").onclick = () => {
+        if (sampling) {
+          page = 0;
+          return draw();
+        }
         bank = Math.max(0, bank - 1);
         draw();
       };
@@ -453,7 +461,7 @@
           });
         });
         $("sm").innerHTML = "";
-        for (let n = 1; n <= 6; n++) {
+        for (let n = 1; n <= 10; n++) {
           const tr = $("sm").insertRow(),
             f = sample(n);
           tr.insertCell().textContent = n;
